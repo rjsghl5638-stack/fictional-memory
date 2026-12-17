@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>현장 전기 계산 도우미</title>
+<meta name="claude:search" content="전기 현장 작업자용 오프라인 계산 앱. 전압강하, 전선 굵기, 차단기 용량을 값만 넣어 계산하고 KEC 기준 적합 또는 부적합을 판정하며, 현장명과 날짜로 계산 이력을 저장하고 공식 풀이를 단계별로 보여준다. 파란 상단 띠, 큰 상황 선택 버튼, 초록·빨강 판정 카드가 있는 모바일 중심 공학용 계산기. 처음 실행하면 필수·선택 항목이 있는 약관 동의 화면이 먼저 나온다.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e1220);--ink:light-dark(#111522,#e9ecf5);--mut:light-dark(#596175,#9ba4b9);--pan:light-dark(#f1f3f9,#171c2e);--line:light-dark(#d6dbe8,#2b3352);--br:#1a33b8;--brt:light-dark(#1a33b8,#93a4ff);--tint:light-dark(#e6eaff,#1b2350);--ok:light-dark(#0b7a40,#43d688);--okb:light-dark(#e2f5ea,#0f2a1c);--bad:light-dark(#c4210f,#ff7a6c);--badb:light-dark(#fde7e4,#35140f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid #ff7a1a;outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+pre,.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}}
+</style>
+</head>
+<body>
+
+<style>
+#gate{position:fixed;inset:0;z-index:50;background:var(--bg);overflow-y:auto}
+.gtop{background:var(--br);color:#fff;padding:28px 0 26px}
+.gtop p{margin:8px 0 0;font-size:16px;opacity:.88}
+.gbody{max-width:640px;margin:0 auto;padding:20px 16px 40px}
+.all{display:flex;align-items:center;gap:12px;padding:16px;border:2px solid var(--brt);border-radius:14px;background:var(--tint);font-weight:800;font-size:18px;cursor:pointer;margin-bottom:14px}
+.cb{width:26px;height:26px;flex:none;accent-color:var(--br)}
+.term{border-bottom:1px solid var(--line);padding:12px 0}
+.trow{display:flex;align-items:flex-start;gap:12px;cursor:pointer;min-height:44px}
+.trow span{flex:1;font-weight:600;line-height:1.4;padding-top:2px}
+.rq{color:var(--brt);font-weight:800}.op{color:var(--mut);font-weight:800}
+.more{border:0;background:none;color:var(--mut);font-size:14px;text-decoration:underline;min-height:44px;padding:0 4px;flex:none}
+.ttext{margin:4px 0 6px 38px;padding:12px 14px;background:var(--pan);border-radius:10px;font-size:14px;color:var(--mut)}
+.go{width:100%;min-height:56px;margin-top:20px;border:0;border-radius:14px;background:var(--br);color:#fff;font-size:18px;font-weight:800}
+.go:disabled{background:var(--line);color:var(--mut);cursor:default}
+.ghint{text-align:center;font-size:14px;color:var(--mut);margin:10px 0 0}
+</style>
+<div id="gate" role="dialog" aria-modal="true" aria-labelledby="gtitle">
+  <div class="gtop"><div class="wrap" style="max-width:640px">
+    <h1 id="gtitle">현장 전기 계산 도우미</h1>
+    <p>시작하기 전에 아래 내용을 확인하고 동의해 주세요.</p>
+  </div></div>
+  <div class="gbody">
+    <label class="all"><input type="checkbox" class="cb" id="tAll"> 전체 동의하기</label>
+    <div id="terms"></div>
+    <button type="button" class="go" id="tGo" disabled>시작하기</button>
+    <p class="ghint" id="tHint">필수 항목 3개에 모두 동의해야 시작할 수 있어요.</p>
+    <p class="ghint">약관 <span id="tVer"></span> · 회원가입 없이 이 기기에만 저장 · 약관 내용은 대회용 예시 문구예요</p>
+  </div>
+</div>
+
+<style>
+header{background:var(--br);color:#fff}
+header .wrap{padding-top:20px}
+h1{font-size:clamp(28px,5.5vw,44px);line-height:1.05;margin:0;font-weight:800;letter-spacing:-.02em}
+.tag{font-size:15px;opacity:.85;margin:8px 0 0}
+nav{display:flex;margin-top:16px}
+nav button{flex:1;min-height:52px;border:0;background:none;color:#fff;opacity:.72;font-weight:700;font-size:17px;border-bottom:4px solid transparent}
+nav button[aria-selected=true]{opacity:1;border-bottom-color:#fff}
+#hc{font-weight:500;opacity:.8}
+</style>
+<header>
+  <div class="wrap">
+    <h1>현장 전기 계산 도우미</h1>
+    <p class="tag">인터넷 없이 계산 · KEC 기준 판정 · 대회용 시제품</p>
+    <nav role="tablist">
+      <button role="tab" data-tab="calc" aria-selected="true">계산</button>
+      <button role="tab" data-tab="hist" aria-selected="false">이력 <span id="hc"></span></button>
+      <button role="tab" data-tab="ref" aria-selected="false">공식</button>
+    </nav>
+  </div>
+</header>
+
+<style>
+main{padding-block:20px 40px}
+.sit{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:20px}
+.sit button{min-height:84px;padding:12px;border:2px solid var(--line);border-radius:14px;background:var(--pan);text-align:start;display:flex;flex-direction:column;gap:2px}
+.sit b{font-size:18px;line-height:1.2}
+.sit span{font-size:13px;color:var(--mut);line-height:1.35}
+.sit button[aria-pressed=true]{border-color:var(--brt);background:var(--tint);color:var(--brt)}
+@media(max-width:520px){.sit{grid-template-columns:minmax(0,1fr)}.sit button{min-height:60px}}
+.grid{display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.res{position:sticky;top:16px;align-self:start}}
+.card{border:1px solid var(--line);border-radius:16px;padding:18px}
+.f{margin-bottom:14px}
+.f label,.lb{display:block;font-weight:700;font-size:15px;margin-bottom:6px}
+.f small{font-weight:500;color:var(--mut)}
+.f input,.f select{width:100%;min-height:50px;padding:10px 12px;font-size:17px;border:2px solid var(--line);border-radius:10px;background:var(--bg)}
+.f input:focus,.f select:focus{border-color:var(--brt)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.seg{display:grid;grid-template-columns:1fr 1fr;border:2px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{min-height:48px;border:0;background:none;font-size:15px;font-weight:600}
+.seg button[aria-pressed=true]{background:var(--brt);color:var(--bg)}
+.sample{font-size:13px;color:var(--mut);margin:0}
+</style>
+<main class="wrap">
+<section id="calc" class="view">
+  <div class="sit" id="sit">
+    <button type="button" data-mode="drop" aria-pressed="true"><b>전압강하 확인</b><span>지금 전선으로 기준 안에 드는지</span></button>
+    <button type="button" data-mode="size" aria-pressed="false"><b>전선 굵기 정하기</b><span>부하에 맞는 최소 굵기 찾기</span></button>
+    <button type="button" data-mode="breaker" aria-pressed="false"><b>차단기 용량 정하기</b><span>전선과 맞는 차단기 정격</span></button>
+  </div>
+
+  <div class="grid">
+    <form id="frm" class="card" autocomplete="off" onsubmit="return false">
+      <div class="f"><label for="sys">배선 방식</label>
+        <select id="sys">
+          <option value="1p2w">단상 2선식 (220V)</option>
+          <option value="3p3w">3상 3선식 (380V)</option>
+          <option value="3p4w">3상 4선식 (380/220V)</option>
+        </select></div>
+      <div class="f"><label for="V">공급 전압 (V) <small id="vhint">선간전압</small></label><input id="V" inputmode="decimal" value="380"></div>
+      <div class="f"><span class="lb">부하를 어떻게 알고 있나요?</span>
+        <div class="seg" id="cmseg"><button type="button" data-cm="I" aria-pressed="true">전류(A)</button><button type="button" data-cm="P" aria-pressed="false">용량(kW)</button></div></div>
+      <div class="f" data-cms="I"><label for="I">부하 전류 (A)</label><input id="I" inputmode="decimal" value="30" placeholder="예: 30"></div>
+      <div class="two" data-cms="P">
+        <div class="f"><label for="P">부하 용량 (kW)</label><input id="P" inputmode="decimal" placeholder="예: 15"></div>
+        <div class="f"><label for="pf">역률 cosθ</label><input id="pf" inputmode="decimal" value="0.9"></div>
+      </div>
+      <div class="f" data-m="drop size"><label for="L">선로 길이 (m) <small>분전반에서 부하까지 편도</small></label><input id="L" inputmode="decimal" value="60"></div>
+      <div class="f" data-m="drop breaker"><label for="A">전선 굵기 (㎟)</label><select id="A"></select></div>
+      <div class="f" data-m="size breaker"><label for="meth">시설 방법</label>
+        <select id="meth">
+          <option value="B1">전선관 안에 넣은 절연전선 (B1)</option>
+          <option value="C">벽에 직접 고정한 케이블 (C)</option>
+        </select></div>
+      <div class="two" data-m="drop size">
+        <div class="f"><label for="sup">수전 방식</label><select id="sup"><option value="lv">저압 수전</option><option value="hv">고압 이상 수전</option></select></div>
+        <div class="f"><label for="use">부하 용도</label><select id="use"><option value="light">조명</option><option value="other">기타 (동력 등)</option></select></div>
+      </div>
+      <div class="f" data-m="breaker"><label for="inb">설치된(예정) 차단기 정격 <small>모르면 비워 두세요</small></label><select id="inb"></select></div>
+      <p class="sample">처음 열면 예시 값이 들어 있어요. 현장 값으로 바꾸면 바로 다시 계산돼요.</p>
+    </form>
+
+<style>
+.res{border-radius:16px;border:1px solid var(--line);overflow:hidden}
+.vd{padding:20px 18px;background:var(--pan)}
+.vd.ok{background:var(--okb)}.vd.bad{background:var(--badb)}
+.vt{font-size:clamp(28px,5vw,38px);font-weight:800;line-height:1.1}
+.vd.ok .vt{color:var(--ok)}.vd.bad .vt{color:var(--bad)}.vd.idle .vt{color:var(--mut);font-size:24px}
+.vs{margin-top:6px;font-size:17px;font-weight:600}
+.fix{margin:0;padding:14px 18px;border-top:1px solid var(--line);font-weight:600;color:var(--bad)}
+.rows{margin:0;padding:6px 18px}
+.rows div{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}
+.rows div:last-child{border:0}
+.rows dt{color:var(--mut)}.rows dd{margin:0;font-weight:700;text-align:end;font-variant-numeric:tabular-nums}
+details{border-top:1px solid var(--line)}
+summary{padding:14px 18px;font-weight:700;color:var(--brt);cursor:pointer;min-height:48px}
+#steps{margin:0;padding:0 18px 16px 40px;font-size:15px}
+#steps li{margin-bottom:8px;overflow-wrap:anywhere}
+.save{display:flex;gap:8px;padding:14px 18px;border-top:1px solid var(--line);flex-wrap:wrap}
+.save input{flex:1 1 180px;min-height:50px;padding:10px 12px;font-size:16px;border:2px solid var(--line);border-radius:10px;background:var(--bg)}
+.btn{min-height:50px;padding:0 18px;border:0;border-radius:10px;background:var(--br);color:#fff;font-weight:700;font-size:16px}
+.btn:disabled{opacity:.4;cursor:default}
+.msg{margin:0;padding:0 18px 14px;font-size:14px;color:var(--ok);min-height:1em}
+</style>
+    <div class="res" aria-live="polite">
+      <div class="vd idle" id="vd"><div class="vt" id="vt">값을 입력하세요</div><div class="vs" id="vs"></div></div>
+      <p class="fix" id="fix" hidden></p>
+      <dl class="rows" id="rows"></dl>
+      <details id="sbox"><summary>공식 풀이 보기</summary><ol id="steps"></ol></details>
+      <div class="save"><input id="site" placeholder="현장명 (예: 한빛빌딩 B2 전기실)" aria-label="현장명"><button type="button" class="btn" id="saveBtn">기록 저장</button></div>
+      <p class="msg" id="smsg"></p>
+    </div>
+  </div>
+</section>
+
+<style>
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.bar input{flex:1 1 200px;min-height:50px;padding:10px 12px;font-size:16px;border:2px solid var(--line);border-radius:10px;background:var(--bg)}
+.ghost{min-height:50px;padding:0 16px;border:2px solid var(--line);border-radius:10px;background:none;font-weight:700}
+#hl{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+#hl li{border:1px solid var(--line);border-left:6px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px}
+#hl li.ok{border-left-color:var(--ok)}#hl li.bad{border-left-color:var(--bad)}
+.hs{font-weight:800;font-size:17px}.hd{font-size:13px;color:var(--mut)}
+.hm{grid-column:1/-1;font-size:15px;overflow-wrap:anywhere}
+.hv{font-weight:800}.ok .hv{color:var(--ok)}.bad .hv{color:var(--bad)}
+.del{grid-row:1/3;grid-column:2;align-self:start;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:none;font-size:14px}
+.del.arm{background:var(--bad);color:#fff;border-color:var(--bad)}
+.note{font-size:14px;color:var(--mut)}
+.empty{padding:30px 16px;text-align:center;color:var(--mut);border:2px dashed var(--line);border-radius:14px}
+</style>
+<section id="hist" class="view" hidden>
+  <div class="bar"><input id="q" placeholder="현장명이나 내용으로 찾기" aria-label="이력 검색"><button type="button" class="ghost" id="copyBtn">전체 복사</button></div>
+  <p class="msg" id="hmsg" style="padding:0"></p>
+  <ul id="hl"></ul>
+  <div class="empty" id="hempty">아직 저장한 계산이 없어요.<br>계산 화면에서 현장명을 적고 기록 저장을 누르세요.</div>
+  <p class="note">기록은 이 기기의 브라우저에만 저장돼요. 브라우저 데이터를 지우면 함께 지워지니, 점검 근거로 남길 때는 전체 복사로 따로 보관하세요.</p>
+</section>
+
+<style>
+.refg{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.refg{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.refg h2{font-size:22px;margin:0 0 8px;line-height:1.2}
+.refg p{margin:0 0 10px}
+.eq{background:var(--pan);border-radius:10px;padding:12px 14px;font-size:17px;font-weight:700;margin:0 0 10px;overflow-wrap:anywhere}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{border-bottom:1px solid var(--line);padding:8px 6px;text-align:center}
+th{font-size:14px;color:var(--mut)}
+.wide{grid-column:1/-1}
+</style>
+<section id="ref" class="view" hidden>
+  <div class="refg">
+    <div class="card">
+      <h2>전압강하</h2>
+      <p class="eq">e = K × L × I ÷ (1000 × A) [V]</p>
+      <p>L은 선로 길이(m), I는 부하 전류(A), A는 전선 굵기(㎟)예요. K는 배선 방식마다 정해진 계수예요.</p>
+      <table><tr><th>배선 방식</th><th>K</th><th>기준 전압</th></tr>
+        <tr><td>단상 2선식</td><td>35.6</td><td>공급 전압</td></tr>
+        <tr><td>3상 3선식</td><td>30.8</td><td>선간전압</td></tr>
+        <tr><td>3상 4선식 · 단상 3선식</td><td>17.8</td><td>상전압 (선간 ÷ √3)</td></tr></table>
+      <p style="margin-top:10px">전압강하율(%) = e ÷ 기준 전압 × 100</p>
+    </div>
+    <div class="card">
+      <h2>허용 전압강하 (KEC 232.3.9)</h2>
+      <table><tr><th>수전 방식</th><th>조명</th><th>기타</th></tr>
+        <tr><td>저압 수전</td><td>3%</td><td>5%</td></tr>
+        <tr><td>고압 이상 수전</td><td>6%</td><td>8%</td></tr></table>
+      <p style="margin-top:10px">배선이 100m를 넘으면 넘는 길이 1m마다 0.005%를 더할 수 있고, 더하는 양은 0.5%까지예요.</p>
+    </div>
+    <div class="card">
+      <h2>부하 전류 구하기</h2>
+      <p class="eq">단상: I = P × 1000 ÷ (V × cosθ)</p>
+      <p class="eq">3상: I = P × 1000 ÷ (√3 × V × cosθ)</p>
+      <p>P는 부하 용량(kW), V는 공급 전압(3상은 선간전압), cosθ는 역률이에요.</p>
+    </div>
+    <div class="card">
+      <h2>차단기 선정 (KEC 212.4.1)</h2>
+      <p class="eq">I<sub>B</sub> ≤ I<sub>n</sub> ≤ I<sub>Z</sub></p>
+      <p>설계전류 I<sub>B</sub>보다 크고, 전선 허용전류 I<sub>Z</sub>보다 작은 차단기 정격 I<sub>n</sub>을 골라요. 차단기가 전선보다 크면 과부하 때 전선이 먼저 과열돼요.</p>
+      <p>또 하나의 조건 I<sub>2</sub> ≤ 1.45 × I<sub>Z</sub>는 KS 규격 차단기라면 I<sub>n</sub> ≤ I<sub>Z</sub>일 때 함께 만족해요.</p>
+    </div>
+    <div class="card wide">
+      <h2>전선 허용전류 표 (A)</h2>
+      <p>PVC 절연 구리 전선, 주위온도 30℃ 기준. KS C IEC 60364-5-52 표 B.52.4 값이에요. 실제 배포 전에 원문 표와 한 번 더 대조하세요.</p>
+      <div class="scroll"><table id="ampT"></table></div>
+    </div>
+  </div>
+</section>
+</main>
+
+<style>
+footer{border-top:1px solid var(--line);padding:18px 0 28px;font-size:14px;color:var(--mut)}
+</style>
+<style>
+.crec{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:12px}
+.crec button{min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:none;font-size:14px;font-weight:600;color:var(--ink)}
+</style>
+<footer><div class="wrap">이 앱의 계산 결과는 참고용이에요. 실제 시공과 점검의 최종 판단은 전기기술자가 KEC 원문과 제조사 자료로 확인해야 해요.
+  <div class="crec"><span id="cInfo"></span><button type="button" id="cView">약관 다시 보기</button><button type="button" id="cOff">동의 철회</button></div>
+</div></footer>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const K={'1p2w':35.6,'3p3w':30.8,'3p4w':17.8};
+const SN={'1p2w':'단상2선','3p3w':'3상3선','3p4w':'3상4선'};
+const SIZES=[1.5,2.5,4,6,10,16,25,35,50,70,95,120];
+const AMP={
+  B1:{2:[17.5,24,32,41,57,76,101,125,151,192,232,269],3:[15.5,21,28,36,50,68,89,110,134,171,207,239]},
+  C:{2:[19.5,27,36,46,63,85,112,138,168,213,258,299],3:[17.5,24,32,41,57,76,96,119,144,184,223,259]}
+};
+const MN={B1:'전선관 안 절연전선(B1)',C:'벽 직접 고정 케이블(C)'};
+const BRK=[6,10,13,16,20,25,32,40,50,63,80,100,125,160,200,250];
+const SUPN={lv:'저압 수전',hv:'고압 이상 수전'},USEN={light:'조명',other:'기타'};
+const HKEY='egc-history-v1',LKEY='egc-last-v1';
+const FIELDS=['sys','V','I','P','pf','L','A','meth','sup','use','inb','site'];
+let mode='drop',cm='I',cur=null;
+
+const f=(x,d=2)=>Number(x).toLocaleString('ko-KR',{maximumFractionDigits:d});
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=id=>{const v=parseFloat(String($(id).value).replace(/,/g,''));return isFinite(v)?v:NaN};
+
+$('A').innerHTML=SIZES.map(s=>`<option value="${s}">${s} ㎟</option>`).join('');
+$('A').value='6';
+$('inb').innerHTML='<option value="">모름 · 추천만 받기</option>'+BRK.map(b=>`<option value="${b}">${b} A</option>`).join('');
+$('sys').value='3p4w';
+
+const refV=(sys,V)=>sys==='3p4w'?V/Math.sqrt(3):V;
+const vd=(sys,V,L,I,A)=>{const e=K[sys]*L*I/(1000*A);return{e,p:e/refV(sys,V)*100}};
+function limitOf(sup,use,L){
+  const base={lv:{light:3,other:5},hv:{light:6,other:8}}[sup][use];
+  const extra=L>100?Math.min(0.005*(L-100),0.5):0;
+  return{base,extra,total:base+extra};
+}
+function loadI(sys,V){
+  if(cm==='I')return{I:num('I'),step:null};
+  const P=num('P'),pf=num('pf');
+  if(!(P>0&&pf>0&&pf<=1))return{I:NaN};
+  const t=sys!=='1p2w';
+  const I=P*1000/((t?Math.sqrt(3):1)*V*pf);
+  return{I,step:`부하 전류 I = P×1000 ÷ (${t?'√3×':''}V×cosθ) = ${P}×1000 ÷ (${t?'1.732×':''}${V}×${pf}) = ${f(I)} A`};
+}
+function limStep(lim,sup,use){
+  return `허용값 = ${lim.base}% (KEC 232.3.9, ${SUPN[sup]}·${USEN[use]})`+(lim.extra?` + 100m 초과분 ${f(lim.extra,3)}% = ${f(lim.total,3)}%`:'');
+}
+
+function calc(){
+  const sys=$('sys').value,V=num('V');
+  const {I,step}=loadI(sys,V);
+  const L=num('L'),A=parseFloat($('A').value),meth=$('meth').value,sup=$('sup').value,use=$('use').value;
+  const n=sys==='1p2w'?2:3,tab=AMP[meth][n];
+  if(!(V>0&&I>0))return null;
+  if((mode==='drop'||mode==='size')&&!(L>0))return null;
+  const s0=step?[step]:[];
+
+  if(mode==='drop'){
+    const lim=limitOf(sup,use,L),{e,p}=vd(sys,V,L,I,A),ok=p<=lim.total+1e-9,rv=refV(sys,V);
+    const fs=SIZES.find(s=>vd(sys,V,L,I,s).p<=lim.total);
+    return{ok,title:ok?'기준 적합':'부적합',sub:`전압강하율 ${f(p)}% · 허용 ${f(lim.total,3)}% 이하`,
+      fix:ok?'':fs?`전선을 ${fs}㎟ 이상으로 바꾸면 적합해요 (${fs}㎟일 때 ${f(vd(sys,V,L,I,fs).p)}%).`:'120㎟로도 기준을 넘어요. 선로를 나누거나 공급 방식을 다시 검토하세요.',
+      rows:[['부하 전류',f(I)+' A'],['전압강하',f(e)+' V'],['기준 전압',f(rv,1)+' V'+(sys==='3p4w'?' (상전압)':'')],['전압강하율',f(p)+' %'],['허용 전압강하',f(lim.total,3)+' %']],
+      steps:[...s0,`전압강하 e = K×L×I ÷ (1000×A) = ${K[sys]}×${L}×${f(I)} ÷ (1000×${A}) = ${f(e)} V (K=${K[sys]}, ${SN[sys]})`,
+        `전압강하율 = e ÷ 기준 전압 × 100 = ${f(e)} ÷ ${f(rv,1)} × 100 = ${f(p)}%`,limStep(lim,sup,use),
+        `판정: ${f(p)}% ${ok?'≤':'>'} ${f(lim.total,3)}% → ${ok?'적합':'부적합'}`],
+      sum:`전압강하 · ${SN[sys]} ${V}V · ${f(I)}A · ${L}m · ${A}㎟ → ${f(p)}% (허용 ${f(lim.total,3)}%)`};
+  }
+
+  if(mode==='size'){
+    const lim=limitOf(sup,use,L),In=BRK.find(b=>b>=I);
+    if(!In)return{ok:false,title:'범위 초과',sub:'설계전류가 250A를 넘어 이 앱의 계산 범위를 벗어나요.',fix:'',rows:[['부하 전류',f(I)+' A']],steps:s0,sum:`전선 굵기 · ${f(I)}A → 범위 초과`};
+    const ai=tab.findIndex(z=>z>=In),di=SIZES.findIndex(s=>vd(sys,V,L,I,s).p<=lim.total);
+    if(ai<0||di<0)return{ok:false,title:'120㎟ 범위 초과',sub:ai<0?'허용전류 조건을 만족하는 굵기가 표에 없어요.':'전압강하 조건을 만족하는 굵기가 표에 없어요.',fix:'선로를 나누거나 병렬 배선, 공급 방식을 다시 검토하세요.',rows:[['부하 전류',f(I)+' A'],['추천 차단기',In+' A']],steps:s0,sum:`전선 굵기 · ${SN[sys]} ${f(I)}A · ${L}m → 범위 초과`};
+    const ci=Math.max(ai,di),S=SIZES[ci],pp=vd(sys,V,L,I,S).p;
+    return{ok:true,title:`${S}㎟ 선정`,sub:`허용전류 ${tab[ci]}A · 전압강하율 ${f(pp)}% (허용 ${f(lim.total,3)}%)`,fix:'',
+      rows:[['설계 전류 I_B',f(I)+' A'],['추천 차단기 I_n',In+' A'],['허용전류 기준 최소',`${SIZES[ai]}㎟ (${tab[ai]}A)`],['전압강하 기준 최소',`${SIZES[di]}㎟ (${f(vd(sys,V,L,I,SIZES[di]).p)}%)`],['선정 굵기',S+' ㎟']],
+      steps:[...s0,`차단기 정격 I_n: 설계 전류 ${f(I)}A 이상인 표준 정격 → ${In}A`,
+        `허용전류 조건 I_n ≤ I_Z: ${MN[meth]}, 부하 도체 ${n}개 표에서 ${In}A 이상인 최소 굵기 → ${SIZES[ai]}㎟ (I_Z ${tab[ai]}A)`,
+        limStep(lim,sup,use),
+        `전압강하 조건: ${f(lim.total,3)}% 이하가 되는 최소 굵기 → ${SIZES[di]}㎟`,
+        `두 조건 중 더 굵은 쪽 → ${S}㎟ 선정`],
+      sum:`전선 굵기 · ${SN[sys]} ${V}V · ${f(I)}A · ${L}m · ${meth} → ${S}㎟ (차단기 ${In}A)`};
+  }
+
+  const Iz=tab[SIZES.indexOf(A)],rec=BRK.find(b=>b>=I),u=parseFloat($('inb').value);
+  const need=x=>{const i=tab.findIndex(z=>z>=x);return i<0?null:SIZES[i]};
+  const zstep=`전선 허용전류 I_Z: ${A}㎟, ${MN[meth]}, 부하 도체 ${n}개 → ${Iz}A`;
+  if(u>0){
+    const c1=I<=u,c2=u<=Iz,ok=c1&&c2,fx=[];
+    if(!c1)fx.push(`차단기가 설계 전류보다 작아 정상 사용 중에도 떨어질 수 있어요. ${rec?rec+'A 이상으로':'더 큰 정격으로'} 바꾸세요.`);
+    if(!c2){const ns=need(u);const alt=BRK.filter(b=>b>=I&&b<=Iz).pop();fx.push(`전선이 차단기보다 약해 과부하 때 전선이 먼저 과열될 수 있어요. `+(ns?`전선을 ${ns}㎟ 이상으로 바꾸`:'전선을 더 굵게 하')+(alt?`거나 차단기를 ${alt}A로 낮추세요.`:'세요.'));}
+    return{ok,title:ok?'기준 적합':'부적합',sub:`I_B ${f(I)}A ${c1?'≤':'>'} I_n ${u}A ${c2?'≤':'>'} I_Z ${Iz}A`,fix:fx.join(' '),
+      rows:[['설계 전류 I_B',f(I)+' A'],['설치 차단기 I_n',u+' A'],['전선 허용전류 I_Z',Iz+' A'],['추천 정격',rec?rec+' A':'범위 초과']],
+      steps:[...s0,zstep,'조건: I_B ≤ I_n ≤ I_Z (KEC 212.4.1)',`대입: ${f(I)} ${c1?'≤':'>'} ${u} ${c2?'≤':'>'} ${Iz} → ${ok?'적합':'부적합'}`,'I_2 ≤ 1.45×I_Z 조건은 KS 규격 차단기라면 I_n ≤ I_Z일 때 함께 만족해요.'],
+      sum:`차단기 확인 · ${f(I)}A · ${A}㎟ ${meth} · 차단기 ${u}A → ${ok?'적합':'부적합'}`};
+  }
+  if(!rec)return{ok:false,title:'범위 초과',sub:'설계 전류가 250A를 넘어 이 앱의 계산 범위를 벗어나요.',fix:'',rows:[['설계 전류',f(I)+' A']],steps:s0,sum:`차단기 · ${f(I)}A → 범위 초과`};
+  const ok=rec<=Iz,ns=need(rec);
+  return{ok,title:ok?`${rec}A 추천`:'부적합',sub:ok?`I_B ${f(I)}A ≤ I_n ${rec}A ≤ I_Z ${Iz}A`:`추천 정격 ${rec}A가 전선 허용전류 ${Iz}A보다 커요`,
+    fix:ok?'':(ns?`전선을 ${ns}㎟ 이상으로 바꾸면 ${rec}A 차단기를 쓸 수 있어요.`:'표 범위 안에서 맞는 전선이 없어요.'),
+    rows:[['설계 전류 I_B',f(I)+' A'],['전선 허용전류 I_Z',Iz+' A'],['추천 차단기 I_n',rec+' A']],
+    steps:[...s0,zstep,`I_n: 설계 전류 ${f(I)}A 이상인 가장 작은 표준 정격 → ${rec}A`,'조건: I_B ≤ I_n ≤ I_Z (KEC 212.4.1)',`대입: ${f(I)} ≤ ${rec} ${ok?'≤':'>'} ${Iz} → ${ok?'적합':'부적합'}`,'현장에서 쓰는 차단기 제품의 정격 목록과 한 번 더 맞춰 보세요.'],
+    sum:`차단기 선정 · ${SN[sys]} ${f(I)}A · ${A}㎟ ${meth} → ${rec}A ${ok?'적합':'부적합'}`};
+}
+
+function render(){
+  document.querySelectorAll('[data-m]').forEach(el=>el.hidden=!el.dataset.m.split(' ').includes(mode));
+  document.querySelectorAll('[data-cms]').forEach(el=>el.hidden=el.dataset.cms!==cm);
+  $('vhint').textContent=$('sys').value==='1p2w'?'단상 전압':'선간전압';
+  cur=calc();
+  const v=$('vd');
+  if(!cur){
+    v.className='vd idle';$('vt').textContent='값을 입력하세요';$('vs').textContent='필요한 칸을 채우면 바로 계산돼요.';
+    $('fix').hidden=true;$('rows').innerHTML='';$('steps').innerHTML='';$('saveBtn').disabled=true;return;
+  }
+  v.className='vd '+(cur.ok?'ok':'bad');
+  $('vt').textContent=(cur.ok?'✓ ':'✕ ')+cur.title;
+  $('vs').textContent=cur.sub;
+  $('fix').hidden=!cur.fix;$('fix').textContent=cur.fix;
+  $('rows').innerHTML=cur.rows.map(r=>`<div><dt>${esc(r[0])}</dt><dd>${esc(r[1])}</dd></div>`).join('');
+  $('steps').innerHTML=cur.steps.map(s=>`<li>${esc(s)}</li>`).join('');
+  $('saveBtn').disabled=false;
+}
+
+function rememberInputs(){
+  const o={mode,cm};FIELDS.forEach(k=>o[k]=$(k).value);
+  try{localStorage.setItem(LKEY,JSON.stringify(o))}catch(e){}
+}
+function restoreInputs(){
+  let o=null;try{o=JSON.parse(localStorage.getItem(LKEY))}catch(e){}
+  if(!o)return;
+  FIELDS.forEach(k=>{if(o[k]!=null)$(k).value=o[k]});
+  if(o.mode)mode=o.mode;if(o.cm)cm=o.cm;
+  syncButtons();
+}
+function syncButtons(){
+  document.querySelectorAll('#sit button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===mode));
+  document.querySelectorAll('#cmseg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.cm===cm));
+}
+
+$('sit').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;mode=b.dataset.mode;syncButtons();render();rememberInputs()});
+$('cmseg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;cm=b.dataset.cm;syncButtons();render();rememberInputs()});
+$('sys').addEventListener('change',()=>{const V=$('V').value.trim();if(V===''||V==='220'||V==='380')$('V').value=$('sys').value==='1p2w'?'220':'380';});
+$('frm').addEventListener('input',()=>{render();rememberInputs()});
+$('frm').addEventListener('change',()=>{render();rememberInputs()});
+$('site').addEventListener('input',rememberInputs);
+
+/* 이력 */
+let hist=[];
+try{hist=JSON.parse(localStorage.getItem(HKEY))||[]}catch(e){hist=[]}
+const persist=()=>{try{localStorage.setItem(HKEY,JSON.stringify(hist));return true}catch(e){return false}};
+const stamp=()=>{const d=new Date(),p=x=>String(x).padStart(2,'0');return`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`};
+
+$('saveBtn').addEventListener('click',()=>{
+  if(!cur)return;
+  const site=$('site').value.trim()||'현장명 없음';
+  hist.unshift({id:Date.now(),site,at:stamp(),ok:cur.ok,title:cur.title,sum:cur.sum});
+  const saved=persist();
+  $('smsg').textContent=saved?`저장했어요 · ${site}`:'이 브라우저에서는 저장이 막혀 있어 이번 화면에서만 보관돼요.';
+  setTimeout(()=>$('smsg').textContent='',3000);
+  renderHist();
+});
+
+function renderHist(){
+  const q=$('q').value.trim().toLowerCase();
+  const list=hist.filter(h=>!q||(h.site+' '+h.sum).toLowerCase().includes(q));
+  $('hc').textContent=hist.length?`(${hist.length})`:'';
+  $('hempty').hidden=hist.length>0;
+  $('hl').innerHTML=list.map(h=>`<li class="${h.ok?'ok':'bad'}"><div class="hs">${esc(h.site)}</div><button type="button" class="del" data-id="${h.id}">삭제</button><div class="hd">${esc(h.at)} · <span class="hv">${h.ok?'적합':'부적합'}</span> · ${esc(h.title)}</div><div class="hm">${esc(h.sum)}</div></li>`).join('');
+}
+$('q').addEventListener('input',renderHist);
+$('hl').addEventListener('click',e=>{
+  const b=e.target.closest('.del');if(!b)return;
+  if(!b.classList.contains('arm')){b.classList.add('arm');b.textContent='한 번 더 누르면 삭제';setTimeout(()=>{if(b.isConnected){b.classList.remove('arm');b.textContent='삭제'}},3000);return}
+  hist=hist.filter(h=>String(h.id)!==b.dataset.id);persist();renderHist();
+});
+$('copyBtn').addEventListener('click',()=>{
+  const text=hist.map(h=>`[${h.at}] ${h.site} — ${h.ok?'적합':'부적합'} — ${h.sum}`).join('\n');
+  const m=$('hmsg');
+  if(!text){m.textContent='복사할 기록이 없어요.';return}
+  navigator.clipboard.writeText(text).then(()=>m.textContent='전체 기록을 복사했어요. 메모나 메신저에 붙여 넣으세요.').catch(()=>m.textContent='이 화면에서는 복사가 막혀 있어요.');
+});
+
+/* 탭 */
+document.querySelector('nav').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  document.querySelectorAll('nav button').forEach(x=>x.setAttribute('aria-selected',x===b));
+  document.querySelectorAll('.view').forEach(v=>v.hidden=v.id!==b.dataset.tab);
+});
+
+/* 허용전류 표 */
+$('ampT').innerHTML='<tr><th>굵기(㎟)</th><th>B1 · 도체 2개</th><th>B1 · 도체 3개</th><th>C · 도체 2개</th><th>C · 도체 3개</th></tr>'+
+  SIZES.map((s,i)=>`<tr><td><b>${s}</b></td><td>${AMP.B1[2][i]}</td><td>${AMP.B1[3][i]}</td><td>${AMP.C[2][i]}</td><td>${AMP.C[3][i]}</td></tr>`).join('');
+
+/* 약관 동의 */
+const TVER='v1.0',CKEY='egc-consent-v1';
+const TERMS=[
+  {id:'t1',req:true,title:'이용약관 동의',text:'이 앱은 한국전기설비규정(KEC) 등 공개 기준과 계산 결과를 비교해 보여 주는 참고용 도구이며, 「전력기술관리법」에 따른 설계, 감리, 검사를 대체하지 않습니다. 회사의 고의 또는 중대한 과실이 없는 한, 이용자의 입력 오류나 안내된 범위를 벗어난 사용으로 생긴 손해에 대해서는 책임을 지지 않습니다.'},
+  {id:'t2',req:true,title:'계산 결과는 참고용이며 최종 판단은 전기기술자에게 있음을 확인',text:'앱이 보여 주는 "기준 적합 / 부적합" 결과는 입력값과 공개 기준표를 비교한 참고 정보입니다. 전기설비의 설계·시공에 대한 최종 판단과 책임은 관련 자격을 갖춘 전기기술자에게 있습니다.'},
+  {id:'t3',req:true,title:'개인정보처리방침 동의',text:'이 앱은 회원가입 없이 사용할 수 있으며, 계산 기록과 동의 기록은 사용자의 기기 안에만 저장되고 서버로 전송되지 않습니다. 입력한 현장명은 계산 이력 확인 용도로만 쓰입니다.'},
+  {id:'t4',req:false,title:'KEC 개정·업데이트 알림 받기',text:'KEC 기준이 개정되었을 때 인터넷에 연결되면 알림을 보내 드립니다. 동의하지 않아도 앱의 모든 계산 기능을 사용할 수 있습니다.'}
+];
+let consent=null;
+try{consent=JSON.parse(localStorage.getItem(CKEY))}catch(e){consent=null}
+$('tVer').textContent=TVER;
+$('terms').innerHTML=TERMS.map(t=>`<div class="term"><div style="display:flex;align-items:flex-start;gap:4px"><label class="trow" style="flex:1"><input type="checkbox" class="cb tc" data-id="${t.id}" data-req="${t.req}"><span><b class="${t.req?'rq':'op'}">[${t.req?'필수':'선택'}]</b> ${esc(t.title)}</span></label><button type="button" class="more" data-more="${t.id}" aria-expanded="false">전문 보기</button></div><p class="ttext" id="x-${t.id}" hidden>${esc(t.text)}</p></div>`).join('');
+const tcs=[...document.querySelectorAll('.tc')];
+function tUpdate(){
+  const reqOk=tcs.filter(c=>c.dataset.req==='true').every(c=>c.checked);
+  $('tGo').disabled=!reqOk;
+  $('tAll').checked=tcs.every(c=>c.checked);
+  $('tHint').textContent=reqOk?'준비됐어요. 시작하기를 눌러 주세요.':'필수 항목 3개에 모두 동의해야 시작할 수 있어요.';
+}
+$('tAll').addEventListener('change',e=>{tcs.forEach(c=>c.checked=e.target.checked);tUpdate()});
+tcs.forEach(c=>c.addEventListener('change',tUpdate));
+$('terms').addEventListener('click',e=>{
+  const b=e.target.closest('[data-more]');if(!b)return;
+  const p=$('x-'+b.dataset.more),open=p.hidden;
+  p.hidden=!open;b.textContent=open?'접기':'전문 보기';b.setAttribute('aria-expanded',open);
+});
+function showGate(pre){
+  tcs.forEach(c=>c.checked=!!pre&&(c.dataset.req==='true'||(c.dataset.id==='t4'&&pre.optional)));
+  tUpdate();$('gate').hidden=false;document.body.style.overflow='hidden';$('gate').scrollTop=0;
+}
+function hideGate(){$('gate').hidden=true;document.body.style.overflow=''}
+function cInfo(){
+  $('cInfo').textContent=consent?`약관 ${consent.version} 동의 · ${consent.at} · 업데이트 알림 ${consent.optional?'동의':'미동의'}`:'';
+}
+$('tGo').addEventListener('click',()=>{
+  consent={version:TVER,at:stamp(),optional:tcs.find(c=>c.dataset.id==='t4').checked};
+  try{localStorage.setItem(CKEY,JSON.stringify(consent))}catch(e){}
+  cInfo();hideGate();
+});
+$('cView').addEventListener('click',()=>showGate(consent));
+$('cOff').addEventListener('click',()=>{
+  consent=null;try{localStorage.removeItem(CKEY)}catch(e){}
+  cInfo();showGate(null);
+});
+
+restoreInputs();
+render();
+renderHist();
+cInfo();
+if(consent&&consent.version===TVER)hideGate();else showGate(null);
+}
+</script>
+</body>
+</html>
